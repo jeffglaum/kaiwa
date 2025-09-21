@@ -290,23 +290,29 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
                         children: [
                           // Messages list
                           Expanded(
-                            child: ListView.builder(
-                              itemCount: _messages.length,
-                              itemBuilder: (context, index) {
-                                final message = _messages[index];
-                                return Padding(
-                                  padding: const EdgeInsets.only(bottom: 16),
-                                  child: message.hasVocab
-                                      ? _buildChatBubbleWithVocab(
-                                          message.text, 
-                                          message.isUser,
-                                          isTranscribed: message.isTranscribed,
-                                        )
-                                      : _buildChatBubble(
-                                          message.text, 
-                                          message.isUser,
-                                          isTranscribed: message.isTranscribed,
-                                        ),
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                return ListView.builder(
+                                  itemCount: _messages.length,
+                                  itemBuilder: (context, index) {
+                                    final message = _messages[index];
+                                    return Padding(
+                                      padding: const EdgeInsets.only(bottom: 16),
+                                      child: message.hasVocab
+                                          ? _buildChatBubbleWithVocab(
+                                              message.text, 
+                                              message.isUser,
+                                              isTranscribed: message.isTranscribed,
+                                              maxWidth: constraints.maxWidth * 0.5,
+                                            )
+                                          : _buildChatBubble(
+                                              message.text, 
+                                              message.isUser,
+                                              isTranscribed: message.isTranscribed,
+                                              maxWidth: constraints.maxWidth * 0.5,
+                                            ),
+                                    );
+                                  },
                                 );
                               },
                             ),
@@ -394,11 +400,11 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
     );
   }
 
-  Widget _buildChatBubble(String text, bool isUser, {bool isTranscribed = false}) {
+  Widget _buildChatBubble(String text, bool isUser, {bool isTranscribed = false, double maxWidth = 400}) {
     return Row(
-      mainAxisAlignment: isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
+      mainAxisAlignment: (isUser || isTranscribed) ? MainAxisAlignment.end : MainAxisAlignment.start,
       children: [
-        if (!isUser) ...[
+        if (!isUser && !isTranscribed) ...[
           Container(
             margin: const EdgeInsets.only(right: 8),
             child: const Icon(
@@ -416,13 +422,18 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
             ),
           ),
         ],
-        Flexible(
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: maxWidth,
+          ),
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: isUser 
-                  ? (isTranscribed ? const Color(0xFF4CAF50) : const Color(0xFFFF8C42))
-                  : Colors.white.withOpacity(0.95),
+              color: isTranscribed 
+                  ? const Color(0xFFFF8C42) // Pleasing orange color
+                  : isUser 
+                      ? const Color(0xFFFF8C42)
+                      : Colors.white.withOpacity(0.95),
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
@@ -460,7 +471,7 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
                 Text(
                   text,
                   style: TextStyle(
-                    color: isUser ? Colors.white : Colors.black87,
+                    color: (isUser || isTranscribed) ? Colors.white : Colors.black87,
                     fontSize: 14,
                     height: 1.4,
                   ),
@@ -469,7 +480,7 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
             ),
           ),
         ),
-        if (!isUser)
+        if (!isUser && !isTranscribed)
           Container(
             margin: const EdgeInsets.only(left: 8),
             child: Icon(
@@ -482,11 +493,11 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
     );
   }
 
-  Widget _buildChatBubbleWithVocab(String text, bool isUser, {bool isTranscribed = false}) {
+  Widget _buildChatBubbleWithVocab(String text, bool isUser, {bool isTranscribed = false, double maxWidth = 400}) {
     return Row(
-      mainAxisAlignment: isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
+      mainAxisAlignment: (isUser || isTranscribed) ? MainAxisAlignment.end : MainAxisAlignment.start,
       children: [
-        if (!isUser) ...[
+        if (!isUser && !isTranscribed) ...[
           Container(
             margin: const EdgeInsets.only(right: 8),
             child: const Icon(
@@ -504,13 +515,18 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
             ),
           ),
         ],
-        Flexible(
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: maxWidth,
+          ),
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: isUser 
-                  ? (isTranscribed ? const Color(0xFF4CAF50) : const Color(0xFFFF8C42))
-                  : Colors.white.withOpacity(0.95),
+              color: isTranscribed 
+                  ? const Color(0xFFFF8C42) // Pleasing orange color
+                  : isUser 
+                      ? const Color(0xFFFF8C42)
+                      : Colors.white.withOpacity(0.95),
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
@@ -548,7 +564,7 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
                 Text(
                   text,
                   style: TextStyle(
-                    color: isUser ? Colors.white : Colors.black87,
+                    color: (isUser || isTranscribed) ? Colors.white : Colors.black87,
                     fontSize: 14,
                     height: 1.4,
                   ),
@@ -621,7 +637,7 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
             ),
           ),
         ),
-        if (!isUser)
+        if (!isUser && !isTranscribed)
           Container(
             margin: const EdgeInsets.only(left: 8),
             child: Icon(
