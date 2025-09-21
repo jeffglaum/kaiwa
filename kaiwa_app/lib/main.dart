@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:js' as js;
+import 'dart:js_util' as js_util;
 
 void main() {
   runApp(const MyApp());
@@ -56,6 +57,9 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
   String? _selectedTeacherVoice;  // Japanese female voice
   String? _selectedStudentVoice;  // Japanese male voice
   bool _voicesLoaded = false;
+  
+  // LLM integration
+  bool _isWaitingForTeacherResponse = false;
 
   @override
   void initState() {
@@ -90,6 +94,11 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
           isTranscribed: true,
         ));
       });
+      
+      // Get teacher response after a short delay
+      Future.delayed(const Duration(milliseconds: 1000), () {
+        _getTeacherResponse(transcribedText);
+      });
     };
     
     // Set up callback for when recording playback ends (to trigger TTS)
@@ -97,6 +106,11 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
       // Speak transcribed text with male voice after recording ends
       _speakTranscribedText(transcribedText);
     });
+  }
+  
+  @override
+  void dispose() {
+    super.dispose();
   }
 
   void _startRecording() {
@@ -181,6 +195,70 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
         });
       }
     }
+  }
+  
+  // LLM integration methods
+  Future<void> _getTeacherResponse(String studentMessage) async {
+    print('Flutter: Getting teacher response for: $studentMessage');
+    
+    setState(() {
+      _isWaitingForTeacherResponse = true;
+    });
+    
+    try {
+      // Check if LLM service is available
+      final llmServiceAvailable = js.context['getLLMResponse'] != null;
+      print('Flutter: LLM service available: $llmServiceAvailable');
+      
+      if (!llmServiceAvailable) {
+        print('Flutter: LLM service not available, using fallback');
+        _addTeacherMessage('そうですね！続けてください。');
+        return;
+      }
+      
+      // Get response from LLM service
+      print('Flutter: Calling getLLMResponse...');
+      final responsePromise = js.context.callMethod('getLLMResponse', [studentMessage]);
+      print('Flutter: Promise created: $responsePromise');
+      print('Flutter: Promise type: ${responsePromise.runtimeType}');
+      
+      // Convert JS Promise to Dart Future
+      final response = await js_util.promiseToFuture(responsePromise);
+      print('Flutter: Received response: $response');
+      print('Flutter: Response type: ${response.runtimeType}');
+      
+      if (response != null && response.toString().isNotEmpty) {
+        print('Flutter: Adding teacher message: ${response.toString()}');
+        _addTeacherMessage(response.toString());
+      } else {
+        print('Flutter: Empty response, using fallback');
+        _addTeacherMessage('すみません、もう一度お願いします。');
+      }
+    } catch (e) {
+      print('Flutter: Error getting teacher response: $e');
+      print('Flutter: Error type: ${e.runtimeType}');
+      _addTeacherMessage('申し訳ありませんが、今は応答できません。');
+    } finally {
+      setState(() {
+        _isWaitingForTeacherResponse = false;
+      });
+    }
+  }
+  
+  void _addTeacherMessage(String text) {
+    setState(() {
+      _messages.add(ChatMessage(
+        text: text,
+        isUser: false,
+        hasVocab: false,
+        isTranscribed: false,
+      ));
+    });
+    
+    // Automatically speak teacher message after a short delay
+    Future.delayed(const Duration(milliseconds: 500), () {
+      _speakTeacherMessage(text);
+    });
   }
 
   // Helper method to add teacher messages with automatic TTS (for future use)
