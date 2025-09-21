@@ -38,8 +38,29 @@ function stopRecording() {
 function playRecording(audioBlob) {
     const url = URL.createObjectURL(audioBlob);
     const audio = new Audio(url);
+    
+    audio.addEventListener('ended', () => {
+        console.log('Recording playback finished');
+    });
+    
     audio.play();
     console.log('Playing recording');
+}
+
+function playRecordingWithTTS(audioBlob, transcribedText) {
+    const url = URL.createObjectURL(audioBlob);
+    const audio = new Audio(url);
+    
+    audio.addEventListener('ended', () => {
+        console.log('Recording playback finished, starting TTS');
+        // Speak the transcribed text with male English voice after original audio ends
+        if (window.speakTranscribedText) {
+            window.speakTranscribedText(transcribedText);
+        }
+    });
+    
+    audio.play();
+    console.log('Playing recording followed by TTS');
 }
 
 async function sendToWhisper(audioBlob) {
@@ -70,8 +91,28 @@ async function sendToWhisper(audioBlob) {
                 window.onTranscriptionComplete(result.text);
             }
             
-            // Also play the original recording
-            playRecording(audioBlob);
+            // Play the original recording, then trigger TTS
+            const url = URL.createObjectURL(audioBlob);
+            const audio = new Audio(url);
+            
+            audio.addEventListener('ended', () => {
+                console.log('Recording playback finished, triggering TTS');
+                console.log('Available callback functions:', {
+                    onRecordingPlaybackEnd: typeof window.onRecordingPlaybackEnd,
+                    speakTranscribedText: typeof window.speakTranscribedText
+                });
+                
+                // Call Flutter callback to trigger TTS
+                if (window.onRecordingPlaybackEnd) {
+                    console.log('Calling onRecordingPlaybackEnd with:', result.text);
+                    window.onRecordingPlaybackEnd(result.text);
+                } else {
+                    console.error('onRecordingPlaybackEnd callback not found!');
+                }
+            });
+            
+            audio.play();
+            console.log('Playing recording');
         } else {
             console.error('Transcription failed:', result.error);
             // Still play the recording even if transcription fails

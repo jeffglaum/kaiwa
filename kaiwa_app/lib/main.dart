@@ -50,6 +50,12 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
   bool _isRecording = false;
   bool _isSpacePressed = false;
   List<ChatMessage> _messages = [];
+  
+  // Voice management - Japanese only
+  List<Map<String, dynamic>> _japaneseVoices = [];
+  String? _selectedTeacherVoice;  // Japanese female voice
+  String? _selectedStudentVoice;  // Japanese male voice
+  bool _voicesLoaded = false;
 
   @override
   void initState() {
@@ -64,6 +70,16 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
       ),
     ]);
     
+    // Automatically speak the initial teacher message after a short delay
+    Future.delayed(const Duration(milliseconds: 500), () {
+      _speakTeacherMessage("こんにちは！今日は何について話しましょうか？");
+    });
+    
+    // Load voices after a delay to ensure JavaScript is ready
+    Future.delayed(const Duration(milliseconds: 1500), () {
+      _loadVoices();
+    });
+    
     // Set up JavaScript callback for transcription
     js.context['onTranscriptionComplete'] = (String transcribedText) {
       setState(() {
@@ -75,6 +91,12 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
         ));
       });
     };
+    
+    // Set up callback for when recording playback ends (to trigger TTS)
+    js.context['onRecordingPlaybackEnd'] = js.allowInterop((String transcribedText) {
+      // Speak transcribed text with male voice after recording ends
+      _speakTranscribedText(transcribedText);
+    });
   }
 
   void _startRecording() {
@@ -84,6 +106,99 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
   void _stopRecording() {
     js.context.callMethod('stopRecording');
   }
+
+  void _speakTeacherMessage(String text) {
+    print('Flutter: Calling speakTeacherMessage with: $text');
+    js.context.callMethod('speakTeacherMessage', [text]);
+  }
+
+  void _speakTranscribedText(String text) {
+    print('Flutter: Calling speakTranscribedText with: $text');
+    js.context.callMethod('speakTranscribedText', [text]);
+  }
+
+  void _stopSpeaking() {
+    js.context.callMethod('stopSpeaking');
+  }
+  
+  // Voice management methods
+  Future<void> _loadVoices() async {
+    try {
+      // Wait a bit for voices to be initialized
+      await Future.delayed(const Duration(milliseconds: 1000));
+      
+      final japaneseVoicesJs = js.context.callMethod('getAvailableJapaneseVoices');
+      
+      if (japaneseVoicesJs != null) {
+        setState(() {
+          _japaneseVoices = List<Map<String, dynamic>>.from(
+            (japaneseVoicesJs as List).map((voice) => {
+              'name': voice['name'],
+              'lang': voice['lang'],
+              'gender': voice['gender'],
+              'isSelectedTeacher': voice['isSelectedTeacher'],
+              'isSelectedStudent': voice['isSelectedStudent'],
+            })
+          );
+          
+          // Set initial selections
+          final selectedTeacher = _japaneseVoices.firstWhere(
+            (voice) => voice['isSelectedTeacher'] == true,
+            orElse: () => _japaneseVoices.isNotEmpty ? _japaneseVoices.first : {},
+          );
+          final selectedStudent = _japaneseVoices.firstWhere(
+            (voice) => voice['isSelectedStudent'] == true,
+            orElse: () => _japaneseVoices.length > 1 ? _japaneseVoices[1] : (_japaneseVoices.isNotEmpty ? _japaneseVoices.first : {}),
+          );
+          
+          _selectedTeacherVoice = selectedTeacher['name'];
+          _selectedStudentVoice = selectedStudent['name'];
+          _voicesLoaded = true;
+        });
+      }
+    } catch (e) {
+      print('Error loading voices: $e');
+    }
+  }
+  
+  void _setTeacherVoice(String? voiceName) {
+    if (voiceName != null) {
+      final success = js.context.callMethod('setJapaneseTeacherVoice', [voiceName]);
+      if (success) {
+        setState(() {
+          _selectedTeacherVoice = voiceName;
+        });
+      }
+    }
+  }
+  
+  void _setStudentVoice(String? voiceName) {
+    if (voiceName != null) {
+      final success = js.context.callMethod('setJapaneseStudentVoice', [voiceName]);
+      if (success) {
+        setState(() {
+          _selectedStudentVoice = voiceName;
+        });
+      }
+    }
+  }
+
+  // Helper method to add teacher messages with automatic TTS (for future use)
+  // void _addTeacherMessage(String text, {bool hasVocab = false}) {
+  //   setState(() {
+  //     _messages.add(ChatMessage(
+  //       text: text,
+  //       isUser: false,
+  //       hasVocab: hasVocab,
+  //       isTranscribed: false,
+  //     ));
+  //   });
+  //   
+  //   // Automatically speak teacher message after a short delay
+  //   Future.delayed(const Duration(milliseconds: 300), () {
+  //     _speakTeacherMessage(text);
+  //   });
+  // }
 
   void _toggleRecording() {
     if (_isRecording) {
@@ -271,6 +386,227 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
                             ],
                           ),
                         ),
+                        
+                        // Divider
+                        Container(
+                          margin: const EdgeInsets.symmetric(vertical: 16),
+                          height: 1,
+                          color: Colors.white.withOpacity(0.2),
+                        ),
+                        
+                        // Voice Settings Section
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 16),
+                          child: const Row(
+                            children: [
+                              Icon(
+                                Icons.settings_voice,
+                                color: Colors.white70,
+                                size: 16,
+                              ),
+                              SizedBox(width: 8),
+                              Text(
+                                'Voice Settings',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        
+                        // Teacher Voice Selection (Japanese Female)
+                        if (_voicesLoaded && _japaneseVoices.isNotEmpty) ...[
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Teacher Voice (先生)',
+                                  style: TextStyle(
+                                    color: Colors.white60,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: Colors.white.withOpacity(0.2),
+                                      width: 1,
+                                    ),
+                                  ),
+                                  child: DropdownButtonHideUnderline(
+                                    child: DropdownButton<String>(
+                                      value: _selectedTeacherVoice,
+                                      isExpanded: true,
+                                      iconEnabledColor: Colors.white70,
+                                      dropdownColor: const Color(0xFF2A2A3A),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                      ),
+                                      items: _japaneseVoices.map((voice) {
+                                        return DropdownMenuItem<String>(
+                                          value: voice['name'],
+                                          child: Text(
+                                            '${voice['name']} (${voice['gender'] ?? 'unknown'})',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        );
+                                      }).toList(),
+                                      onChanged: _setTeacherVoice,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        
+                        // Student Voice Selection (Japanese Male)
+                        if (_voicesLoaded && _japaneseVoices.isNotEmpty) ...[
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Student Voice (学生)',
+                                  style: TextStyle(
+                                    color: Colors.white60,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: Colors.white.withOpacity(0.2),
+                                      width: 1,
+                                    ),
+                                  ),
+                                  child: DropdownButtonHideUnderline(
+                                    child: DropdownButton<String>(
+                                      value: _selectedStudentVoice,
+                                      isExpanded: true,
+                                      iconEnabledColor: Colors.white70,
+                                      dropdownColor: const Color(0xFF2A2A3A),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                      ),
+                                      items: _japaneseVoices.map((voice) {
+                                        return DropdownMenuItem<String>(
+                                          value: voice['name'],
+                                          child: Text(
+                                            '${voice['name']} (${voice['gender'] ?? 'unknown'})',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        );
+                                      }).toList(),
+                                      onChanged: _setStudentVoice,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        
+                        // Voice test buttons
+                        if (_voicesLoaded) ...[
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Container(
+                                  margin: const EdgeInsets.only(right: 4),
+                                  child: ElevatedButton(
+                                    onPressed: () => _speakTeacherMessage('こんにちは、私は先生です'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.white.withOpacity(0.1),
+                                      foregroundColor: Colors.white70,
+                                      padding: const EdgeInsets.symmetric(vertical: 6),
+                                      minimumSize: const Size(0, 28),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Test 先生',
+                                      style: TextStyle(fontSize: 10),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Container(
+                                  margin: const EdgeInsets.only(left: 4),
+                                  child: ElevatedButton(
+                                    onPressed: () => _speakTranscribedText('はい、私は学生です'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.white.withOpacity(0.1),
+                                      foregroundColor: Colors.white70,
+                                      padding: const EdgeInsets.symmetric(vertical: 6),
+                                      minimumSize: const Size(0, 28),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Test 学生',
+                                      style: TextStyle(fontSize: 10),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        
+                        // Loading indicator
+                        if (!_voicesLoaded) ...[
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            child: const Row(
+                              children: [
+                                SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white60),
+                                  ),
+                                ),
+                                SizedBox(width: 8),
+                                Text(
+                                  'Loading voices...',
+                                  style: TextStyle(
+                                    color: Colors.white60,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -369,6 +705,41 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
                                   ),
                                 ),
                                 const SizedBox(width: 12),
+                                // Stop TTS button
+                                GestureDetector(
+                                  onTap: _stopSpeaking,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    decoration: BoxDecoration(
+                                      color: Colors.red.withOpacity(0.2),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: Colors.red.withOpacity(0.5),
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.stop,
+                                          color: Colors.white,
+                                          size: 16,
+                                        ),
+                                        SizedBox(width: 4),
+                                        Text(
+                                          'Stop TTS',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
                                 Container(
                                   width: 40,
                                   height: 40,
@@ -433,7 +804,7 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
                   ? const Color(0xFFFF8C42) // Pleasing orange color
                   : isUser 
                       ? const Color(0xFFFF8C42)
-                      : Colors.white.withOpacity(0.95),
+                      : const Color(0xFFE8E8E8), // Slightly darker gray for teacher messages
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
@@ -475,6 +846,34 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
                     fontSize: 14,
                     height: 1.4,
                   ),
+                ),
+                const SizedBox(height: 8),
+                // TTS Button
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    GestureDetector(
+                      onTap: () {
+                        if (isTranscribed) {
+                          _speakTranscribedText(text);
+                        } else if (!isUser) {
+                          _speakTeacherMessage(text);
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.volume_up,
+                          size: 16,
+                          color: (isUser || isTranscribed) ? Colors.white70 : Colors.black54,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -526,7 +925,7 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
                   ? const Color(0xFFFF8C42) // Pleasing orange color
                   : isUser 
                       ? const Color(0xFFFF8C42)
-                      : Colors.white.withOpacity(0.95),
+                      : const Color(0xFFE8E8E8), // Slightly darker gray for teacher messages
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
@@ -632,6 +1031,34 @@ class _kAIwaInterfaceState extends State<kAIwaInterface> {
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 8),
+                // TTS Button
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    GestureDetector(
+                      onTap: () {
+                        if (isTranscribed) {
+                          _speakTranscribedText(text);
+                        } else if (!isUser) {
+                          _speakTeacherMessage(text);
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.volume_up,
+                          size: 16,
+                          color: (isUser || isTranscribed) ? Colors.white70 : Colors.black54,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
