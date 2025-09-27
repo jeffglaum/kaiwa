@@ -42,7 +42,7 @@ function initializeVoices() {
 }
 
 function selectPreferredVoices() {
-    console.log('=== JAPANESE VOICE SELECTION ===');
+    console.log('=== HARDCODED VOICE SELECTION ===');
     console.log('Available Japanese voices:', japaneseVoices.length);
     
     // Log all Japanese voices for debugging
@@ -50,52 +50,37 @@ function selectPreferredVoices() {
         console.log(`Japanese voice ${index}:`, voice.name, voice.lang, voice.gender || 'unknown');
     });
     
-    // Select Japanese female voice for teacher (prefer female names or specific voices)
+    // Hardcode teacher voice to "Kyoko"
     selectedJapaneseFemaleVoice = japaneseVoices.find(voice => 
-        voice.name.toLowerCase().includes('female') ||
-        voice.name.toLowerCase().includes('kyoko') ||
-        voice.name.toLowerCase().includes('otoya') ||
-        voice.name.toLowerCase().includes('haruka') ||
-        voice.name.toLowerCase().includes('nanako') ||
-        voice.name.toLowerCase().includes('sayaka')
-    ) || japaneseVoices.find(voice => voice.gender === 'female') || japaneseVoices[0];
+        voice.name.toLowerCase().includes('kyoko')
+    );
     
-    // Select Japanese male voice for student (prefer male names or specific voices)
-    selectedJapaneseMaleVoice = japaneseVoices.find(voice => {
-        const name = voice.name.toLowerCase();
-        return name.includes('male') ||
-               name.includes('ichiro') ||
-               name.includes('jiro') ||
-               name.includes('taro') ||
-               name.includes('hideo') ||
-               name.includes('takeshi') ||
-               name.includes('hiroshi') ||
-               name.includes('kenji') ||
-               name.includes('satoshi');
-    });
+    // If Kyoko not found, fallback to any female or first Japanese voice
+    if (!selectedJapaneseFemaleVoice) {
+        selectedJapaneseFemaleVoice = japaneseVoices.find(voice => voice.gender === 'female') || japaneseVoices[0];
+        console.warn('Kyoko voice not found, using fallback:', selectedJapaneseFemaleVoice?.name);
+    }
     
-    // If no male name found, try by gender property
+    // Hardcode student voice to "Hattori"
+    selectedJapaneseMaleVoice = japaneseVoices.find(voice => 
+        voice.name.toLowerCase().includes('hattori')
+    );
+    
+    // If Hattori not found, fallback to any male or different Japanese voice
     if (!selectedJapaneseMaleVoice) {
         selectedJapaneseMaleVoice = japaneseVoices.find(voice => voice.gender === 'male');
-        console.log('Selected Japanese male by gender:', selectedJapaneseMaleVoice?.name);
+        if (!selectedJapaneseMaleVoice && japaneseVoices.length > 1) {
+            selectedJapaneseMaleVoice = japaneseVoices.find(voice => voice !== selectedJapaneseFemaleVoice);
+        }
+        if (!selectedJapaneseMaleVoice && japaneseVoices.length > 0) {
+            selectedJapaneseMaleVoice = japaneseVoices[0];
+        }
+        console.warn('Hattori voice not found, using fallback:', selectedJapaneseMaleVoice?.name);
     }
     
-    // If still no male voice, use a different female voice or any available Japanese voice
-    if (!selectedJapaneseMaleVoice && japaneseVoices.length > 1) {
-        // Try to find a second voice that's different from the female voice
-        selectedJapaneseMaleVoice = japaneseVoices.find(voice => voice !== selectedJapaneseFemaleVoice);
-        console.log('Using different Japanese voice for male student:', selectedJapaneseMaleVoice?.name);
-    }
-    
-    // Final fallback: use any available Japanese voice
-    if (!selectedJapaneseMaleVoice && japaneseVoices.length > 0) {
-        selectedJapaneseMaleVoice = japaneseVoices[0];
-        console.log('Using fallback Japanese voice for student:', selectedJapaneseMaleVoice?.name);
-    }
-    
-    console.log('Voice selection complete:');
-    console.log('Teacher voice (female):', selectedJapaneseFemaleVoice ? selectedJapaneseFemaleVoice.name : 'None');
-    console.log('Student voice (male):', selectedJapaneseMaleVoice ? selectedJapaneseMaleVoice.name : 'None');
+    console.log('Hardcoded voice selection complete:');
+    console.log('Teacher voice (Kyoko):', selectedJapaneseFemaleVoice ? selectedJapaneseFemaleVoice.name : 'None');
+    console.log('Student voice (Hattori):', selectedJapaneseMaleVoice ? selectedJapaneseMaleVoice.name : 'None');
     console.log('Total Japanese voices:', japaneseVoices.length);
     console.log('=== END VOICE SELECTION ===');
 }
@@ -265,7 +250,7 @@ function getSpeakingStatus() {
     };
 }
 
-// Get available Japanese voices (separated by likely gender)
+// Get available Japanese voices for debugging (optional, voices are now hardcoded)
 function getAvailableJapaneseVoices() {
     return japaneseVoices.map(voice => ({
         name: voice.name,
@@ -274,34 +259,6 @@ function getAvailableJapaneseVoices() {
         isSelectedTeacher: voice === selectedJapaneseFemaleVoice,
         isSelectedStudent: voice === selectedJapaneseMaleVoice
     }));
-}
-
-// Set Japanese teacher voice by name
-function setJapaneseTeacherVoice(voiceName) {
-    const voice = japaneseVoices.find(v => v.name === voiceName);
-    if (voice) {
-        selectedJapaneseFemaleVoice = voice;
-        console.log('Teacher voice changed to:', voice.name);
-        return true;
-    } else {
-        console.error('Voice not found:', voiceName);
-        console.log('Available Japanese voices:', japaneseVoices.map(v => v.name));
-        return false;
-    }
-}
-
-// Set Japanese student voice by name
-function setJapaneseStudentVoice(voiceName) {
-    const voice = japaneseVoices.find(v => v.name === voiceName);
-    if (voice) {
-        selectedJapaneseMaleVoice = voice;
-        console.log('Student voice changed to:', voice.name);
-        return true;
-    } else {
-        console.error('Voice not found:', voiceName);
-        console.log('Available Japanese voices:', japaneseVoices.map(v => v.name));
-        return false;
-    }
 }
 
 // Initialize voices when the page loads
@@ -322,9 +279,8 @@ window.speakTeacherMessage = speakTeacherMessage;
 window.speakTranscribedText = speakTranscribedText;
 window.stopSpeaking = stopSpeaking;
 window.getSpeakingStatus = getSpeakingStatus;
-window.getAvailableJapaneseVoices = getAvailableJapaneseVoices;
-window.setJapaneseTeacherVoice = setJapaneseTeacherVoice;
-window.setJapaneseStudentVoice = setJapaneseStudentVoice;
+window.initializeVoices = initializeVoices;
+window.getAvailableJapaneseVoices = getAvailableJapaneseVoices; // For debugging only
 
 // Test function to verify TTS is working
 window.testTTS = function() {
