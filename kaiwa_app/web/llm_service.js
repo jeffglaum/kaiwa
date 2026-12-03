@@ -1,9 +1,10 @@
-// LLM Service for conversational responses
+// LLM Service for conversational responses using local Phi-4 model
 class LLMService {
     constructor() {
-        this.apiKey = "";
-        this.baseUrl = 'https://api.openai.com/v1/chat/completions';
-        this.model = 'gpt-3.5-turbo';
+        // Local Phi-4 server configuration
+        this.baseUrl = 'http://localhost:8080/v1/chat/completions';
+        this.healthUrl = 'http://localhost:8080/health';
+        this.model = 'phi-4-mini-instruct';
         this.conversationHistory = [];
         this.systemPrompt = `あなたは親しみやすい日本語の先生です。学習者と自然な会話をしてください。
 - 簡潔で分かりやすい日本語で応答してください
@@ -37,12 +38,28 @@ class LLMService {
         console.log('Conversation history cleared');
     }
 
-    // Get teacher response from LLM
+    // Check if local Phi-4 server is available
+    async checkServerHealth() {
+        try {
+            const response = await fetch(this.healthUrl, {
+                method: 'GET',
+                timeout: 5000
+            });
+            return response.ok;
+        } catch (error) {
+            console.warn('LLM Service: Local server health check failed:', error);
+            return false;
+        }
+    }
+
+    // Get teacher response from local Phi-4 model
     async getTeacherResponse(studentMessage) {
         console.log('LLM Service: Getting response for message:', studentMessage);
         
-        if (!this.apiKey) {
-            console.error('LLM Service: No API key set');
+        // Check if local server is available
+        const serverAvailable = await this.checkServerHealth();
+        if (!serverAvailable) {
+            console.warn('LLM Service: Local Phi-4 server not available, using fallback');
             return this.getFallbackResponse(studentMessage);
         }
 
@@ -58,20 +75,18 @@ class LLMService {
             ];
             console.log('LLM Service: Prepared messages:', messages);
 
-            console.log('LLM Service: Making API request to:', this.baseUrl);
+            console.log('LLM Service: Making API request to local Phi-4 server:', this.baseUrl);
             const response = await fetch(this.baseUrl, {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${this.apiKey}`
+                    'Content-Type': 'application/json'
+                    // No authorization header needed for local server
                 },
                 body: JSON.stringify({
                     model: this.model,
                     messages: messages,
                     max_tokens: 150,
-                    temperature: 0.7,
-                    presence_penalty: 0.1,
-                    frequency_penalty: 0.1
+                    temperature: 0.7
                 })
             });
 
@@ -79,8 +94,8 @@ class LLMService {
 
             if (!response.ok) {
                 const errorText = await response.text();
-                console.error('LLM Service: API error response:', errorText);
-                throw new Error(`LLM API error: ${response.status} ${response.statusText} - ${errorText}`);
+                console.error('LLM Service: Local server error response:', errorText);
+                throw new Error(`Local Phi-4 server error: ${response.status} ${response.statusText} - ${errorText}`);
             }
 
             const data = await response.json();
@@ -138,7 +153,8 @@ class LLMService {
     getConversationSummary() {
         return {
             historyLength: this.conversationHistory.length,
-            hasApiKey: !!this.apiKey,
+            serverUrl: this.baseUrl,
+            healthUrl: this.healthUrl,
             model: this.model,
             history: this.conversationHistory
         };
@@ -169,15 +185,19 @@ window.testLLM = async function(message = "こんにちは") {
     }
 };
 
-// Test API key function
-window.testApiKey = function() {
-    console.log('API Key configured:', !!llmService.apiKey);
-    console.log('API Key length:', llmService.apiKey ? llmService.apiKey.length : 0);
-    console.log('API Key starts with sk-:', llmService.apiKey ? llmService.apiKey.startsWith('sk-') : false);
-    return llmService.apiKey ? 'API Key configured' : 'No API Key';
+// Test server connection function
+window.testServerConnection = async function() {
+    try {
+        const isHealthy = await llmService.checkServerHealth();
+        console.log('Local Phi-4 server available:', isHealthy);
+        return isHealthy ? 'Server is running' : 'Server not available';
+    } catch (error) {
+        console.error('Server connection test failed:', error);
+        return 'Connection failed';
+    }
 };
 
-console.log('LLM Service initialized');
-console.log('API Key configured:', !!llmService.apiKey);
+console.log('LLM Service initialized with local Phi-4 server');
+console.log('Server URL:', llmService.baseUrl);
 console.log('To test: window.testLLM("テストメッセージ")');
-console.log('To check API key: window.testApiKey()');
+console.log('To check server: window.testServerConnection()');
